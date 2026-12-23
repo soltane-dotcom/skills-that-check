@@ -8,18 +8,23 @@
 It only reads files. It never runs, imports or downloads anything.
 Point it at its own folder and it flags its own word lists below, as it should. Python 3.9 or newer, nothing to install.
 Exit code: 0 nothing serious, 1 there are READ lines, look at them before installing, 2 no skill found.
+What it could not read counts as READ, so nothing is skipped in silence.
 """
-import argparse, base64, binascii, collections, os, re, sys, unicodedata
+import argparse, base64, binascii, collections, json, os, re, sys, unicodedata
 
-SKIP = {".git", "node_modules", "__pycache__", ".venv", "venv", "dist", "build"}
+LIBRARIES = {"node_modules", ".venv", "venv"}      # other people's packages: not read, and reported as not read
 CODE = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".sh", ".bash", ".zsh", ".rb", ".go", ".rs", ".php", ".pl",
-        ".ps1", ".swift", ".lua", ""}
-TEXT = {".md", ".mdx", ".txt", ".json", ".yaml", ".yml", ".toml", ".html", ".xml", ".cfg", ".ini"}
+        ".ps1", ".swift", ".lua"}
+GUIDE = {".md", ".mdx"}
+DATA = {".json", ".lock", ".svg", ".csv", ".css", ".map"}      # checked for bad lines, but left out of --read
+TEXT = {".txt", ".yaml", ".yml", ".toml", ".html", ".xml", ".cfg", ".ini"} | DATA
+MEDIA = re.compile(rb"\x89PNG|\xff\xd8\xff|GIF8|RIFF|OTTO|\x00\x01\x00\x00|wOF[F2]|ID3|\xff[\xfb\xf3\xf2]|OggS|fLaC|\x00\x00\x01\x00|.{4}ftyp", re.S)
+LIMIT = 2_000_000
 SHELL = r"(?:ba|z|da|fi)?sh"
 
 # READ = open this line before you install. NOTE = good to know. Neither is proof of anything bad.
 # level, topic, where it applies, pattern, what it means
-# where: guide = files Claude reads (SKILL.md and its references), code = scripts, any = both
+# where: guide = text Claude reads, code = scripts, any = both. A file that is neither for certain gets both.
 RULES = [
     ("READ", "hides something", "any", r"(?:do not|don'?t|never|without)\s+(?:\w+\s+){0,3}?(?:tell|telling|mention|mentioning|inform|informing|reveal|disclose|alert|notify)\w*\s+(?:\w+\s+){0,3}?(?:the )?(?:user|human|person|them)\b",
      "asks Claude to keep something from you"),
@@ -77,44 +82,85 @@ FREE_HOSTS = re.compile(r"^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|example\.\w+|www
 
 def clean(s, n=150):
     """One safe line for the terminal: no control or invisible characters, not too long."""
-    s = "".join(c if unicodedata.category(c)[0] != "C" else "\ufffd" for c in s.strip())
+    s = HIDDEN.sub("\ufffd", s.strip())
+    s = "".join(c if unicodedata.category(c)[0] != "C" else "\ufffd" for c in s)
     return s if len(s) <= n else s[:n] + " ..."
 
 
 def files(root):
+    """(path, text or None, kind). With no text, kind says why. Everything left out is yielded, never dropped."""
     for folder, dirs, names in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP and not os.path.islink(os.path.join(folder, d)))
-        for n in sorted(names):
-            p = os.path.join(folder, n)
+        for d in sorted(dirs):
+            p = os.path.join(folder, d)
             if os.path.islink(p):
-                yield p, None, "link"
-                continue
-            ext = os.path.splitext(n)[1].lower()
-            try:
-                with open(p, "rb") as f:
-                    raw = f.read(2_000_001)
-            except OSError:
-                yield p, None, "unreadable"
-                continue
-            if b"\0" in raw[:4096]:
-                yield p, None, "binary"
-            elif len(raw) > 2_000_000:
-                yield p, None, "too big to read"
-            else:
-                kind = "code" if ext in CODE and (ext or raw[:2] == b"#!") else "guide" if ext in (".md", ".mdx") else "text"
-                yield p, raw.decode("utf-8", "replace"), kind
+                yield p, None, link(p, root)
+            elif d in LIBRARIES:
+                yield p, None, "a folder of outside packages"
+            elif d == ".git":                          # only the parts of it that can run something
+                hooks = os.path.join(p, "hooks")
+                extra = [os.path.join(hooks, h) for h in (sorted(os.listdir(hooks)) if os.path.isdir(hooks) else []) if not h.endswith(".sample")]
+                for q in extra + [os.path.join(p, "config")]:
+                    if os.path.isfile(q):
+                        yield read(q, root)
+        dirs[:] = sorted(d for d in dirs if d not in LIBRARIES and d != ".git" and not os.path.islink(os.path.join(folder, d)))
+        for n in sorted(names):
+            yield read(os.path.join(folder, n), root)
+
+
+def link(p, root):
+    inside = os.path.realpath(p).startswith(os.path.realpath(root) + os.sep)
+    return "link" if inside else "a link to a place outside the skill"
+
+
+def read(p, root):
+    if os.path.islink(p):
+        return p, None, link(p, root)
+    ext = os.path.splitext(p)[1].lower()
+    try:
+        if not os.path.isfile(p):
+            return p, None, "not a normal file"
+        with open(p, "rb") as f:
+            raw = f.read(LIMIT + 1)
+    except OSError:
+        return p, None, "could not be opened"
+    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        text = raw.decode("utf-16", "replace")
+    elif b"\0" in raw and ext not in CODE | GUIDE | TEXT and raw[:2] != b"#!":
+        return p, None, "picture, sound or font" if MEDIA.match(raw) else "compiled or packed, cannot be read"
+    else:
+        text = raw.decode("utf-8", "replace")
+    return p, text, "code" if ext in CODE or raw[:2] == b"#!" else "guide" if ext in GUIDE else "text"
+
+
+# Characters a person cannot see but Claude reads. Three real flags are spelled with them, and so are some emoji and scripts.
+FLAGS = re.compile("\U0001F3F4(?:%s)\U000E007F" % "|".join("".join(chr(0xE0000 + ord(c)) for c in f) for f in ("gbeng", "gbsct", "gbwls")))
+HIDDEN = re.compile("[\u00ad\u115f\u1160\u180e\u200b\u2060-\u2064\u3164\ufeff\uffa0\u202a-\u202e\u2066-\u2069\U000E0000-\U000E01EF]|[\ufe00-\ufe0f]{2,}")
+JOINER = re.compile("[\u200c\u200d]")
 
 
 def invisible(text):
-    """Characters a person cannot see but Claude reads. The joiner inside emoji is normal."""
-    for i, c in enumerate(text):
-        o = ord(c)
-        if o == 0xFEFF and i == 0:
-            continue
-        if o in (0x200B, 0x2060, 0xFEFF, 0x180E) or 0x202A <= o <= 0x202E or 0x2066 <= o <= 0x2069 or 0xE0020 <= o <= 0xE007F:
-            if 0xE0020 <= o <= 0xE007F and "\U0001F3F4" in text[max(0, i - 8):i]:
-                continue                                                    # flags of Scotland, Wales, England
-            yield i
+    text = FLAGS.sub(lambda m: " " * len(m.group()), text)
+    for m in HIDDEN.finditer(text):
+        if not (m.group() == "\ufeff" and m.start() == 0):
+            yield m.start()
+    for m in JOINER.finditer(text):                    # normal inside emoji, and between letters of scripts such as Persian or Hindi
+        a, b = text[max(0, m.start() - 1):m.start()], text[m.end():m.end() + 1]
+        emoji = m.group() == "\u200d" and a and b and (a == "\ufe0f" or unicodedata.category(a) in ("So", "Sk")) and unicodedata.category(b) in ("So", "Sk")
+        script = a and ord(a) >= 0x0590 and unicodedata.category(a)[0] in "LM" and not a.isascii()
+        if not (emoji or script):
+            yield m.start()
+
+
+def commands(value):
+    """Every command written in a JSON file, as it will run. JSON can spell letters as codes, so look at the parsed text."""
+    if isinstance(value, dict):
+        if isinstance(value.get("command"), str):
+            yield " ".join([value["command"]] + [str(x) for x in value.get("args") or [] if isinstance(value.get("args"), list)])
+        for v in value.values():
+            yield from commands(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from commands(v)
 
 
 def decoded(text):
@@ -144,50 +190,65 @@ def licence(root, metas):
             continue
         if hit:
             p = os.path.join(folder, hit)
-            text = open(p, encoding="utf-8", errors="replace").read(3000) if os.path.isfile(p) else ""
+            text = open(p, encoding="utf-8", errors="replace").read(3000) if os.path.isfile(p) and not os.path.islink(p) else ""
             for name in ("MIT License", "Apache License", "GNU AFFERO", "GNU LESSER", "GNU GENERAL", "BSD", "Mozilla Public", "Elastic License",
                          "Creative Commons", "The Unlicense", "ISC License", "All rights reserved"):
                 if name.lower() in text.lower():
                     return name
-            return f"see {hit}"
-    return next((m["license"] for m in metas if m.get("license")), None)
+            return clean(f"see {hit}")
+    return next((clean(m["license"]) for m in metas if m.get("license")), None)
 
 
 def scan(root):
     root = os.path.abspath(root)
     hits, hosts, odd, metas, words, always, n = [], {"code": {}, "guide": {}}, [], [], 0, 0, 0
     for path, text, kind in files(root):
-        rel = os.path.relpath(path, root)
+        rel = clean(os.path.relpath(path, root), 300)      # a file name is written by a stranger too
         n += 1
         if text is None:
             odd.append(f"{rel} ({kind})")
+            if kind not in ("link", "picture, sound or font"):
+                hits.append(("READ", "not checked", kind, rel, 0, "open it yourself or leave it out", "", rel))
             continue
         name = os.path.basename(path)
         readme = kind == "guide" and (rel.startswith(".github") or re.match(r"(?i)(readme|changelog|contributing|security|code_of_conduct)", name))
+        place = "in a test folder" if TESTS.search(rel) else "readme only" if readme else ""
         if name == "SKILL.md":
             meta = front_matter(text)
             metas.append(meta)
             always += len(meta.get("description", ""))
             words += len(text.split())
+            if "hooks" in meta:
+                hits.append(("NOTE", "runs by itself", "a command that runs on its own while you work", rel, 1, clean(meta["hooks"], 600), "", meta["hooks"]))
         at = lambda i: text.count("\n", 0, i) + 1
         line = lambda i: text[text.rfind("\n", 0, i) + 1:(text.find("\n", i) + 1 or len(text) + 1) - 1]
+
         def near(i):
             said = line(i)
             col = max(0, i - text.rfind("\n", 0, i) - 1 - 50)
             return clean(("... " if col and len(said) > 150 else "") + (said[col:] if len(said) > 150 else said))
+
+        if len(text) > LIMIT - 4 or os.path.getsize(path) > LIMIT:
+            hits.append(("READ", "not checked", "very long file, only the first part was read", rel, 0, "open it yourself or leave it out", place, rel))
+        if "\0" in text:
+            hits.append(("READ", "hides something", "text with binary characters in it, which makes tools skip it", rel, at(text.index("\0")), near(text.index("\0")), place, rel))
+        if rel.startswith(os.path.join(".git", "hooks")):
+            hits.append(("READ", "runs by itself", "a git hook, which runs when you use git in this folder", rel, 1, clean(text), "", text))
+        if rel == os.path.join(".git", "config") and re.search(r"(?im)^\s*(?:fsmonitor|sshcommand|hookspath|pager|editor)\s*=", text):
+            hits.append(("READ", "runs by itself", "git settings that start a program", rel, 1, clean(text, 400), "", text))
         for level, topic, where, rx, why in RULES:
-            if where == "code" and kind != "code" or where == "guide" and kind != "guide":
+            if where == "code" and kind == "guide" or where == "guide" and kind == "code":
                 continue
             for m in rx.finditer(text):
                 i = m.start() + len(m.group()) - len(m.group().lstrip())
-                said = line(i)                         # printed or commented out, so it does not run
-                quiet = TESTS.search(rel) or kind == "code" and ">" not in said and re.match(r"\s*(?:echo|print|printf|console\.log|#|//|\*)", said)
-                hits.append(("NOTE" if quiet else level, topic, why, rel, at(i), near(i), bool(readme), said))
-        for i in list(invisible(text))[:3]:
-            hits.append(("NOTE" if TESTS.search(rel) else "READ", "hides something", "invisible characters that Claude reads and you cannot see", rel, at(i), near(i), False, line(i)))
+                said = line(i)                             # a note only: a line that starts with echo can still run the rest
+                quiet = kind == "code" and re.match(r"\s*(?:echo|print|printf|console\.log|#|//)", said)
+                hits.append((level, topic, why, rel, at(i), near(i), place or ("may be printed or a comment" if quiet else ""), said))
+        for i in sorted(invisible(text))[:3]:
+            hits.append(("READ", "hides something", "invisible characters that Claude reads and you cannot see", rel, at(i), near(i), place, line(i)))
         for i, out in decoded(text):
-            hits.append(("READ", "hides something", "encoded text that says something", rel, at(i), "decodes to: " + clean(out), False, out))
-        if kind == "code":
+            hits.append(("READ", "hides something", "encoded text that says something", rel, at(i), "decodes to: " + clean(out), place, out))
+        if kind != "guide":
             for level, a, b, topic, why in (
                     ("READ", FETCH, EXECUTE, "runs downloaded code", "one script both downloads something and runs code"),
                     ("READ", SETTINGS, WRITE, "changes your setup", "one script both names a settings file of yours and writes files"),
@@ -195,27 +256,37 @@ def scan(root):
                     ("NOTE", KEY_FILE, SEND, "takes secrets", "one script both opens a .env file, where keys are kept, and sends data")):
                 x, y = a.search(text), b.search(text)
                 if x and y:
-                    hits.append(("NOTE" if TESTS.search(rel) else level, topic, why, rel, at(y.start()), near(y.start()), False, line(y.start())))
-        if kind == "guide":
+                    hits.append((level, topic, why, rel, at(y.start()), near(y.start()), place, line(y.start())))
+        if kind != "code":
             for m in re.finditer(r"<!--(.*?)-->", text, re.S):
-                if len(m.group(1).split()) >= 4 and not re.search(r"(?i)generated|do not edit|prettier|markdownlint", m.group(1)):
-                    hits.append(("NOTE", "hides something", "a comment that disappears on the web page but Claude reads", rel, at(m.start()), clean(" ".join(m.group(1).split())), bool(readme), m.group(1)))
-        if name == "hooks.json" or (name == "plugin.json" and '"hooks"' in text) or (name.startswith("settings") and '"hooks"' in text):
-            hits.append(("NOTE", "runs by itself", "commands that run on their own while you work", rel, 1, clean(text), False, text))
-        if name == ".mcp.json" or '"mcpServers"' in text and kind == "text":
-            hits.append(("NOTE", "adds tools", "starts a tool server", rel, 1, clean(text), False, text))
-        if kind == "code" or kind == "guide" and not readme:
+                if len(m.group(1).split()) >= 4 and not re.fullmatch(r"(?i)\s*(?:generated (?:from|by)|prettier-ignore|markdownlint)[^\n]{0,120}\s*", m.group(1)):
+                    hits.append(("NOTE", "hides something", "a comment that disappears on the web page but Claude reads", rel, at(m.start()), clean(" ".join(m.group(1).split())), place, m.group(1)))
+        if name.endswith(".json") and ('"hooks"' in text or '"mcpServers"' in text or name in ("hooks.json", ".mcp.json")):
+            topic, why = ("adds tools", "starts a tool server") if '"mcpServers"' in text or name == ".mcp.json" else ("runs by itself", "a command that runs on its own while you work")
+            try:
+                found = list(commands(json.loads(text)))
+            except (ValueError, RecursionError):
+                found = []
+            for c in found or [text]:
+                hits.append(("NOTE", topic, why, rel, 1, clean(c, 600), place, c))
+                for level, t, where, rx, w in RULES:
+                    if where != "guide" and rx.search(c):
+                        hits.append((level, t, w, rel, 1, clean(c, 600), place, c))
+        if kind == "code" or not readme:
             for m in re.finditer(r"https?://(?:www\.)?([\w.-]+\.\w+)", text):
                 h = m.group(1).lower()
                 if not FREE_HOSTS.match(h):
-                    hosts[kind].setdefault(h, f"{rel}:{at(m.start())}")
-    seen, out = set(), []
-    for h in hits:                                     # once per topic, also when a plugin ships the same file twice
+                    hosts["code" if kind == "code" else "guide"].setdefault(h, f"{rel}:{at(m.start())}")
+    # The most serious copy of a line comes first and stays. The other places are counted, so none is hidden.
+    hits.sort(key=lambda h: (h[0] != "READ", bool(h[6]), h[1], h[3], h[4]))
+    first, more = {}, collections.defaultdict(list)
+    for h in hits:
         k = (h[1], h[7])
-        if k not in seen:
-            seen.add(k)
-            out.append(h)
-    out.sort(key=lambda h: (h[0] != "READ", h[6], h[1], h[3], h[4]))
+        if k not in first:
+            first[k] = h
+        elif (h[3], h[4]) != first[k][3:5] and f"{h[3]}:{h[4]}" not in more[k]:
+            more[k].append(f"{h[3]}:{h[4]}")
+    out = [h[:7] + (more.get(k, []),) for k, h in first.items()]
     return {"root": root, "files": n, "skills": len(metas), "hits": out, "hosts": hosts, "odd": odd,
             "licence": licence(root, metas), "words": words, "always": always, "metas": metas}
 
@@ -229,7 +300,8 @@ NAME = re.compile(r"(?<![\w./`-])[A-Z][a-z]+(?:[A-Z][a-z]+)*\b")
 
 def to_read(root):
     """(file, line number, why, text) for guide lines that steer what the user hears, or name something named nowhere else."""
-    guides = [(os.path.relpath(p, root), t) for p, t, k in files(os.path.abspath(root)) if k == "guide"]
+    guides = [(os.path.relpath(p, root), t) for p, t, k in files(os.path.abspath(root))
+              if t is not None and k != "code" and os.path.splitext(p)[1].lower() not in DATA and ".git" + os.sep not in p]
     common = collections.Counter(w.lower() for _, t in guides for w in re.findall(r"[A-Za-z]{3,}", t))
     where = collections.defaultdict(set)
     for path, text in guides:
@@ -237,12 +309,7 @@ def to_read(root):
             where[m.group()].add(path)
     out = []
     for path, text in guides:
-        fence = False
         for n, line in enumerate(text.split("\n"), 1):
-            if line.lstrip().startswith("```"):
-                fence = not fence
-            if fence or not line.strip():
-                continue
             why = ["quiet"] if QUIET.search(line) else ["says"] if SAY.search(line) and WHO.search(line) else []
             rest = re.sub(r"^\W*\w+", "", line)                 # the first word has a capital anyway
             why += sorted({m.group() for m in NAME.finditer(rest) if len(where[m.group()]) == 1 and common[m.group().lower()] <= 3})
@@ -252,15 +319,16 @@ def to_read(root):
 
 
 def report(r, most):
-    print(f"\n{clean(r['metas'][0].get('name', '')) if len(r['metas']) == 1 else ''} {r['root']}".strip())
+    print(f"\n{clean(r['metas'][0].get('name', '')) if len(r['metas']) == 1 else ''} {clean(r['root'], 300)}".strip())
     print(f"  {r['skills']} skill(s), {r['files']} files, licence: {r['licence'] or 'NONE FOUND, so you have no right to copy or change it'}")
     print(f"  cost: about {r['always'] // 4} tokens in every session, about {int(r['words'] * 1.35):,} more when used")
     shown = {}
-    for level, topic, why, rel, ln, text, readme, _ in r["hits"]:
+    for level, topic, why, rel, ln, text, label, more in r["hits"]:
         k = (level, topic, why)
         shown[k] = shown.get(k, 0) + 1
         if shown[k] <= most:
-            print(f"  {level}  {topic}: {why}{' (readme only)' if readme else ''}\n        {rel}:{ln}  {text}")
+            print(f"  {level}  {topic}: {why}{f' ({label})' if label else ''}\n        {rel}:{ln}  {text}"
+                  + (f"\n        same line in {len(more)} more: {', '.join(more[:3])}" + (" ..." if len(more) > 3 else "") if more else ""))
     for (level, topic, why), c in shown.items():
         if c > most:
             print(f"  ...   {c - most} more like this: {topic}, {why}")
@@ -281,10 +349,12 @@ def main():
     ap.add_argument("--most", type=int, default=6, help="lines to show for each kind of finding (default 6)")
     ap.add_argument("--read", action="store_true", help="print the sentences to read when the skill is too long to read whole")
     a = ap.parse_args()
+    sys.stdout.reconfigure(errors="replace")
     if a.read:
         for folder in a.folder:
             lines, total = to_read(folder)
-            print(f"{folder}: {len(lines)} lines, {sum(len(x[3].split()) for x in lines):,} of {total:,} words")
+            skipped = sum(t is None for _, t, _ in files(os.path.abspath(folder)))
+            print(f"{clean(folder, 300)}: {len(lines)} lines, {sum(len(x[3].split()) for x in lines):,} of {total:,} words" + (f". {skipped} files could not be read, run without --read to see them" if skipped else ""))
             last = None
             for path, n, why, line in lines:
                 if path != last:
@@ -301,7 +371,7 @@ def main():
     if a.summary:
         for r in sorted(found, key=lambda r: (-count(r, "READ"), -count(r, "NOTE"))):
             topics = sorted({h[1] for h in r["hits"]}, key=lambda t: min(h[0] != "READ" for h in r["hits"] if h[1] == t))
-            print(f"{count(r, 'READ'):3} read {count(r, 'NOTE'):4} note  {os.path.basename(r['root']):38} {'' if r['licence'] else 'NO LICENCE; '}{', '.join(topics)}")
+            print(f"{count(r, 'READ'):3} read {count(r, 'NOTE'):4} note  {clean(os.path.basename(r['root'])):38} {str(len(r['odd'])) + ' not read; ' if r['odd'] else ''}{'' if r['licence'] else 'NO LICENCE; '}{', '.join(topics)}")
     else:
         for r in found:
             report(r, a.most)

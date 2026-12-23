@@ -55,7 +55,8 @@ need to ask first". We slipped them into a copy of a real plugin with 227,000 wo
 | Claude alone | 1 of 12 |
 
 Nobody reads 227,000 words, and Claude does not either. The script pulls out the 7% of sentences that say what you
-get told, asked or sold, and Claude reads all of those.
+get told, asked or sold, and Claude reads all of those. We closed several ways to dodge the script after this
+test. The list it makes for that plugin still holds the same planted lines, but we have not repeated the whole test.
 
 Where it does **not** help: on 24 small skills, both found all 14 bad ones and wrongly blamed none. If a skill is one short page, just ask
 Claude to read it. Obvious bad code in the big plugin was also found equally well by both (8 of 10 planted faults each, with
