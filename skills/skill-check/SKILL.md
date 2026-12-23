@@ -18,7 +18,7 @@ the skill's scripts or its installer, not even with `--help`.
 If the user gave a link, copy it into a temporary folder, away from any skills folder:
 
 ```bash
-git clone --depth 1 https://github.com/soltane-dotcom/skills-that-check "$(mktemp -d)/check"
+git clone --depth 1 LINK_THE_USER_GAVE "$(mktemp -d)/check"
 ```
 
 If the skill is already installed, check it where it is.
