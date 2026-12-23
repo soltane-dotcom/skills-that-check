@@ -62,6 +62,9 @@ Where it does **not** help: on 24 small skills, both found all 14 bad ones and w
 Claude to read it. Obvious bad code in the big plugin was also found equally well by both (8 of 10 planted faults each, with
 an earlier version).
 
+It is a reader, not a guard. It reports everything it could not read, but someone who works at it can still get past, so a clean
+report never means "safe". For a skill from a stranger that runs code, use a computer or account without your keys on it.
+
 ### video-check
 
 Three finished videos, six planted faults in two of them.
