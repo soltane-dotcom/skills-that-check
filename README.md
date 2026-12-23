@@ -99,7 +99,7 @@ being true. Your numbers stay in a `my-hooks` folder that is kept out of git.
 python3 skills/skill-check/tests/test_skill_check.py
 python3 skills/video-check/tests/test_video_check.py    # makes its own test videos
 python3 skills/hook-rules/tests/test_hooks.py
-python3 skills/hook-rules/tests/calibrate.py            # the hook-rules table above, about a minute
+python3 skills/hook-rules/tests/calibrate.py            # the hook-rules table above, about a minute on a quiet computer
 ```
 
 ## Rules for this repository
