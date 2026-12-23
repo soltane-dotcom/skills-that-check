@@ -62,7 +62,7 @@ relied on before. A rule that got deleted is the skill working, not an error.
 
 **Rules they wrote themselves.** Answer each one separately with its numbers: holds, does not hold, or
 not enough videos to say. Compare the older and newer videos too, because a rule can have been right
-once. Change their own file only if they asked for that.
+once. Change their own file only if they asked for that, and then show the new rules in the answer.
 
 ## What the rules mean
 
