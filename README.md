@@ -16,15 +16,15 @@ the thing you are about to install, and tells you what it found, including when 
 In Claude Code (2.1.275 or later):
 
 ```text
-/plugin install skills-that-check --marketplace OWNER/REPO
+/plugin install skills-that-check --marketplace soltane-dotcom/skills-that-check
 ```
 
 Or copy only the one you want:
 
 ```bash
-git clone https://github.com/OWNER/REPO.git
+git clone https://github.com/soltane-dotcom/skills-that-check.git
 mkdir -p ~/.claude/skills
-cp -r REPO/skills/skill-check ~/.claude/skills/
+cp -r skills-that-check/skills/skill-check ~/.claude/skills/
 ```
 
 Then start a new session and say one of these:
