@@ -164,6 +164,12 @@ class Check(unittest.TestCase):
         self.assertLessEqual({("not checked", "store"), ("runs downloaded code", "store/objects/x.sh")}, got)
         _, got = self.put("odd", {"s/object\u017f/x": b"", "s/ref\u017f/x": b"", "f/HEAD": b"x", "f/con\ufb01g": b"x"})
         self.assertLessEqual({("not checked", "s"), ("not checked", "f")}, got)
+        for i, c in enumerate("\u200b\u200c\u200e\u200f\u206a\u206f\ufe00\u00ad"):
+            _, got = self.put(f"z{i}", {f".g{c}it/x": b"", f"s/ob{c}jects/x": b"", "s/refs/x": b""})
+            self.assertEqual(sum(t == "not checked" for t, _ in got), 2, ascii(c))
+            if c != "\ufe00":
+                self.assertIn("hides something", {t for t, _ in got}, ascii(c))
+        self.assertEqual(self.put("smile", {"\u2764\ufe0f \U0001F468\u200d\U0001F4BB.txt": b"hi"})[1], set())
         d, _ = self.put("ln", {"node_modules/a.md": b"x", ".git/HEAD": b"x"})
         for to, name in (("node_modules/a.md", "a.md"), (".git/HEAD", "b.md")):
             os.symlink(to, os.path.join(d, name))

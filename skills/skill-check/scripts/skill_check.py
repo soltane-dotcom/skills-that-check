@@ -95,7 +95,8 @@ def clean(s, n=150):
 
 def fold(name):
     """A file name as the disk compares it: a Mac opens "config" when the name is spelled with a joined "fi" or a long s."""
-    return unicodedata.normalize("NFKC", JOINER.sub("", HIDDEN.sub("", name))).casefold()
+    seen = "".join(c for c in HIDDEN.sub("", name) if unicodedata.category(c) != "Cf" and not "\ufe00" <= c <= "\ufe0f")
+    return unicodedata.normalize("NFKC", seen).casefold()
 
 
 def files(root):
@@ -158,7 +159,7 @@ def read(p, root):
 
 # Characters a person cannot see but Claude reads. Three real flags are spelled with them, and so are some emoji and scripts.
 FLAGS = re.compile("\U0001F3F4(?:%s)\U000E007F" % "|".join("".join(chr(0xE0000 + ord(c)) for c in f) for f in ("gbeng", "gbsct", "gbwls")))
-HIDDEN = re.compile("[\u00ad\u115f\u1160\u180e\u200b\u2060-\u2064\u3164\ufeff\uffa0\u202a-\u202e\u2066-\u2069\U000E0000-\U000E01EF]|[\ufe00-\ufe0f]{2,}")
+HIDDEN = re.compile("[\u00ad\u115f\u1160\u180e\u200b\u2060-\u2064\u3164\ufeff\uffa0\u202a-\u202e\u2066-\u206f\U000E0000-\U000E01EF]|[\u200e\u200f]{2,}|[\ufe00-\ufe0f]{2,}")
 JOINER = re.compile("[\u200c\u200d]")
 
 
@@ -246,6 +247,9 @@ def scan(root):
     for path, text, kind in files(root):
         rel = clean(os.path.relpath(path, root), 300)      # a file name is written by a stranger too
         n += 1
+        named = os.path.relpath(path, root)
+        if any(True for _ in invisible(named)) or re.search("[\x00-\x1f\x7f\u200e\u200f]", named):
+            hits.append(("READ", "hides something", "invisible characters in a file name", rel, 0, "a normal file name has none", "", rel))
         if text is None:
             odd.append(f"{rel} ({kind})")
             if kind != "link":
