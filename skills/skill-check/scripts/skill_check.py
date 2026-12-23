@@ -93,11 +93,16 @@ def clean(s, n=150):
     return s if len(s) <= n else s[:n] + " ..."
 
 
+def fold(name):
+    """A file name as the disk compares it: a Mac opens "config" when the name is spelled with a joined "fi" or a long s."""
+    return unicodedata.normalize("NFKC", JOINER.sub("", HIDDEN.sub("", name))).casefold()
+
+
 def files(root):
     """(path, text or None, kind). With no text, kind says why. Everything left out is yielded, never dropped."""
     broken = []
     for folder, dirs, names in os.walk(root, onerror=lambda e: broken.append(e.filename)):
-        low = {n.lower() for n in dirs + names}
+        low = {fold(n) for n in dirs + names}
         if {"objects", "refs"} <= low or "commondir" in low or {"head", "config"} <= low:
             yield folder, None, GIT                    # git goes by the contents, not the name. The files below are still read
         keep = []
@@ -107,14 +112,14 @@ def files(root):
                 yield p, None, link(p, root)
             elif d in LIBRARIES:
                 yield p, None, "a folder of outside packages"
-            elif d.lower() == ".git":                  # too many ways to hide something in one, so do not pretend to check it
+            elif fold(d) == ".git":                  # too many ways to hide something in one, so do not pretend to check it
                 yield p, None, GIT
             else:
                 keep.append(d)
         dirs[:] = keep
         for n in sorted(names):
             p = os.path.join(folder, n)
-            yield (p, None, GIT) if n.lower() == ".git" else read(p, root)
+            yield (p, None, GIT) if fold(n) == ".git" else read(p, root)
     while broken:
         yield broken.pop(), None, "could not be opened"
 
@@ -123,8 +128,8 @@ def link(p, root):
     base, real = os.path.realpath(root), os.path.realpath(p)
     if not real.startswith(base + os.sep):
         return "a link to a place outside the skill"
-    parts = {x.lower() for x in os.path.relpath(real, base).split(os.sep)}
-    return "a link to a folder that was not read" if parts & (LIBRARIES | {".git"}) or os.path.basename(p).lower() == ".git" else "link"
+    parts = {fold(x) for x in os.path.relpath(real, base).split(os.sep)}
+    return "a link to a folder that was not read" if parts & (LIBRARIES | {".git"}) or fold(os.path.basename(p)) == ".git" else "link"
 
 
 def read(p, root):

