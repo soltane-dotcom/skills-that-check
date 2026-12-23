@@ -32,8 +32,9 @@ calls. Claude itself reads your file, as it does with any file you give it.
 2. It compares every pattern (questions, numbers, "you", known names, opening type, common words) and runs a
    luck test: it shuffles your views 2,000 times to see how often chance alone gives a gap that big.
 3. It writes the rules to `my-hooks/rules.md` in plain words, with the counts behind each one.
-4. When you add newer videos it recomputes everything, and corrects or deletes rules that no longer hold.
-5. Claude writes your next hooks from those rules, and marks at least one as a deliberate test.
+4. You can test your own theory: "do my travel videos do worse?" It answers yes, maybe, or no difference.
+5. When you add newer videos it recomputes everything, and corrects or deletes rules that no longer hold.
+6. Claude writes your next hooks from those rules, and marks at least one as a deliberate test.
 
 This is what it printed on the example files in this repository, after the first 40 videos and then 14 newer ones:
 
@@ -62,8 +63,8 @@ Run the tests yourself:
 
 ```bash
 cd skills/hook-rules
-python3 -m unittest discover -s tests   # about half a minute
-python3 tests/calibrate.py              # the table above, about two minutes
+python3 -m unittest discover -s tests   # a few seconds
+python3 tests/calibrate.py              # the table above, about a minute
 ```
 
 ## Your numbers stay yours

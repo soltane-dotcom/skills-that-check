@@ -85,6 +85,16 @@ class Learn(unittest.TestCase):
         p = self.write("a.csv", "hook,posted,views\nOld,2026-01-01,5\nFresh,2026-01-30,5\n")
         self.assertIn("1 used", self.go("learn", p, "--as-of", "2026-01-31"))
 
+    def test_your_own_idea_is_tested_but_never_proven(self):
+        out = self.go("learn", os.path.join(EX, "coffee-first.csv"), "--idea", "big brand=" + ",".join(BRANDS), "--as-of", "2026-12-01")
+        self.assertIn("NEW: your idea: big brand (hint.", out)
+        self.go("learn", "--as-of", "2026-12-01")            # remembered without typing it again
+        self.assertIn("your idea: big brand", self.state()["rules"])
+        with open(os.path.join(self.dir, "rules.md")) as f:
+            text = f.read()
+        self.assertIn("2026-09", text)
+        self.assertIn("The newest video here is from 2026-09-17, 75 days before", text)
+
     def test_other_layouts(self):
         p = self.write("yt.csv", "Content;Video title;Video publish time;Views\nTotal;;;999\nab1;First, second;Dec 5, 2025;1.200\n", "utf-8-sig")
         self.go("learn", p, "--platform", "youtube", "--as-of", "2026-01-31")

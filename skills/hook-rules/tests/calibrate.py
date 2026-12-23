@@ -1,4 +1,4 @@
-"""How often does the script invent a rule, and how often does it miss a real one? Takes about two minutes."""
+"""How often does the script invent a rule, and how often does it miss a real one? Takes about a minute."""
 import copy, os, random, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 from multiprocessing import Pool

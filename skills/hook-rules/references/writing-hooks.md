@@ -27,6 +27,24 @@ website, the first frame is a website being built.
 Example: "In this video I will show you a tool that I found for removing backgrounds" becomes
 "This free tool cuts anyone out of any video."
 
+## Places to start from
+
+Work through these before choosing. They give different ideas, where rewording gives the same one again.
+
+- **The result**, as the viewer would describe it to a friend.
+- **The wrong belief** the video corrects. Say the correction, not the lesson.
+- **The comparison**: this against the thing they use or pay for now.
+- **The moment**: the second it broke, surprised someone or was decided.
+- **The odd detail** only a person who did it would know.
+- **The viewer's own situation** the day before they need this.
+- **The objection** they are about to type in the comments.
+
+Then ask of each line: what does the viewer now want to know? If the answer is "nothing", it is a
+caption. "Three tools, one screen, ten minutes" lists facts and is finished. "The third tool made the
+first two pointless" makes them wait. Leave one thing open, and make sure the video closes it.
+
+Read it aloud. If you would not say it to someone across a table, rewrite it.
+
 ## Opening types
 
 Use at least three different ones in a batch, so the choice is between ideas and not between

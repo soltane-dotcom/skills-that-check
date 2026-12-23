@@ -2,7 +2,8 @@
 """Learn which opening lines win on YOUR account, from a CSV of hooks and views.
 
   hooks.py learn videos.csv [more.csv]   add numbers, recompute every rule, write my-hooks/rules.md
-  hooks.py sheet                         write my-hooks/to_label.csv: hooks shuffled, views hidden
+  hooks.py learn --idea "travel=train,bus"   test a pattern of your own, any time
+  hooks.py sheet                         write my-hooks/to_label.csv: hooks mixed up, views hidden
   hooks.py check drafts.csv              test draft hooks (columns: hook,type,known_name) against your rules
 
 Standard library only, no network. Run with --help for options.
@@ -145,7 +146,7 @@ def merge(store, rows):
 
 
 # ---------- patterns ----------
-def patterns(v, words=(), types=()):
+def patterns(v, words=(), types=(), ideas=None):
     """Every yes/no fact about a hook. Labels come from the blind sheet, the rest from the text."""
     h, low = v["hook"], v["hook"].lower().replace("\u2019", "'")
     toks = re.findall(r"[a-z0-9']+", low)
@@ -161,6 +162,8 @@ def patterns(v, words=(), types=()):
     }
     for w in words:
         p[f'has the word "{w}"'] = w in toks
+    for name, group in (ideas or {}).items():
+        p[f"your idea: {name}"] = any(t in (w, w + "s") for t in toks for w in group)
     if v.get("type"):
         for t in types:
             p[f"opening type is {t}"] = v["type"] == t
@@ -192,7 +195,7 @@ def percentiles(values):
     return out
 
 
-def analyse(videos):
+def analyse(videos, ideas=None):
     """videos: list of dicts. Returns {pattern: result}, plus the account's numbers."""
     plats = sorted({p for v in videos for p in v["views"]})
     ranks = {p: percentiles({v["id"]: v["views"][p] for v in videos if p in v["views"]}) for p in plats}
@@ -202,7 +205,9 @@ def analyse(videos):
     lines = {p: x[max(0, math.ceil(len(x) * WIN_SHARE) - 1)] for p, x in lines.items()}
     won = [any(n >= lines[p] for p, n in v["views"].items()) for v in videos]
     words, types = common_words(videos), {v["type"] for v in videos} - {"", "other"}
-    facts = [patterns(v, words, types) for v in videos]
+    facts = [patterns(v, words, types, ideas) for v in videos]
+    dated = sorted((i for i, v in enumerate(videos) if v["posted"]), key=lambda i: videos[i]["posted"])
+    newer = set(dated[len(dated) // 2:])
     names = sorted({k for f in facts for k in f})
 
     results, groups = {}, {}
@@ -222,6 +227,8 @@ def analyse(videos):
                     r["platforms"][p] = {"with": st.median(a), "without": st.median(b),
                                          "ratio": round((st.median(a) + 1) / (st.median(b) + 1), 2)}
             r["wins"], r["wins_without"] = sum(won[i] for i in yes), sum(won[i] for i in no)
+            a, b = [won[i] for i in yes if i in newer], [won[i] for i in no if i in newer]
+            r["newer"] = [sum(a), len(a), sum(b), len(b)] if newer else None
             best = max(yes, key=lambda i: score[i])
             r["best"] = videos[best]["hook"]
             r["ids"] = [videos[i]["id"] for i in yes]
@@ -256,7 +263,8 @@ def analyse(videos):
         ratios = [p["ratio"] for p in r["platforms"].values()]
         big = any(x >= BIG if real[n] > 0 else x <= 1 / BIG for x in ratios)
         r["split"] = any(x >= BIG for x in ratios) and any(x <= 1 / BIG for x in ratios)
-        r["status"] = ("proven" if r["luck_anywhere"] <= LUCK and big else
+        # An idea is usually picked after seeing the views, so it has already had its luck: a hint at most.
+        r["status"] = ("proven" if r["luck_anywhere"] <= LUCK and big and not n.startswith("your idea") else
                        "hint" if r["luck_alone"] <= LUCK and big else "no difference")
     return results, {"videos": len(videos), "win_line": lines,
                      "median": {p: st.median(v["views"][p] for v in videos if p in v["views"]) for p in plats}}
@@ -306,10 +314,26 @@ def numbers(r):
     if "platforms" not in r:
         return ""
     med = "; ".join(f"{p} median {x['with']:,.0f} against {x['without']:,.0f}" for p, x in r["platforms"].items())
-    return f"{r['wins']} of {r['with']} won, against {r['wins_without']} of {r['without']} without it; {med}"
+    n = r.get("newer")
+    late = f"; newer half of your videos: {n[0]} of {n[1]} won, against {n[2]} of {n[3]}" if n else ""
+    return f"{r['wins']} of {r['with']} won, against {r['wins_without']} of {r['without']} without it; {med}{late}"
 
 
-def write_rules(path, res, acct, changes, warnings, waiting, unlabelled, seen, today):
+def over_time(videos, today):
+    dated = sorted((v for v in videos if v["posted"]), key=lambda v: v["posted"])
+    if not dated:
+        return []
+    out, months = [], sorted({v["posted"][:7] for v in dated})[-6:]
+    for p in sorted({p for v in dated for p in v["views"]}):
+        x = {m: [v["views"][p] for v in dated if v["posted"][:7] == m and p in v["views"]] for m in months}
+        out.append(f"- {p}, median by month: " + ", ".join(f"{m} {st.median(n):,.0f} ({len(n)})" for m, n in x.items() if n))
+    gap = (today - dt.date.fromisoformat(dated[-1]["posted"])).days
+    if gap > 21:
+        out.append(f"- The newest video here is from {dated[-1]['posted']}, {gap} days before this run. Ask for the ones since then.")
+    return ["## Over time", ""] + out + [""]
+
+
+def write_rules(path, res, acct, changes, warnings, waiting, unlabelled, seen, today, timeline):
     def block(status, direction):
         rows = [(n, r) for n, r in res.items() if r["status"] == status and r["direction"] == direction]
         rows.sort(key=lambda x: x[1]["luck_anywhere"])
@@ -340,6 +364,7 @@ def write_rules(path, res, acct, changes, warnings, waiting, unlabelled, seen, t
         o += ["## Tested, no clear difference", "", "Do not force these in, and do not avoid them: " + "; ".join(flat) + ".", ""]
     if few:
         o += [f"## Too few videos to judge (fewer than {MIN_N} on one side)", "", "; ".join(few) + ".", ""]
+    o += timeline
     if changes:
         o += ["## What changed", ""]
         for h in reversed(changes[-6:]):
@@ -361,6 +386,10 @@ def write_rules(path, res, acct, changes, warnings, waiting, unlabelled, seen, t
 def cmd_learn(a):
     today = dt.date.fromisoformat(a.as_of) if a.as_of else dt.date.today()
     s = load(a.dir)
+    s.setdefault("ideas", {})
+    for idea in a.idea:
+        name, _, group = idea.partition("=")
+        s["ideas"][name.strip()] = [w.strip().lower() for w in group.split(",") if w.strip()] or [name.strip().lower()]
     os.makedirs(a.dir, exist_ok=True)
     ignore = os.path.join(a.dir, ".gitignore")
     if not os.path.exists(ignore):
@@ -388,7 +417,7 @@ def cmd_learn(a):
     ready = [v for v in everything if not v["posted"] or (today - dt.date.fromisoformat(v["posted"])).days >= a.min_age]
     if len(ready) < 2 * MIN_N:
         print(f"Only {len(ready)} settled videos. At least {2 * MIN_N} are needed before any pattern can be tested, and 30 or more is better.")
-    res, acct = analyse(ready) if ready else ({}, {"videos": 0, "win_line": {}, "median": {}})
+    res, acct = analyse(ready, s["ideas"]) if ready else ({}, {"videos": 0, "win_line": {}, "median": {}})
     if new or changed or not s["history"]:
         s["before"] = s["rules"]
     else:                                              # same videos, better labels: redo the last entry
@@ -399,7 +428,7 @@ def cmd_learn(a):
     out = os.path.join(a.dir, "rules.md")
     bare = sum(not v["type"] for v in ready)
     seen = sum(bool(v["type"]) and not v.get("blind") for v in ready)
-    write_rules(out, res, acct, s["history"], drift(ready) + twins(res), len(everything) - len(ready), bare, seen, today)
+    write_rules(out, res, acct, s["history"], drift(ready) + twins(res), len(everything) - len(ready), bare, seen, today, over_time(ready, today))
     with open(os.path.join(a.dir, "state.json"), "w", encoding="utf-8") as f:
         json.dump(s, f, indent=1, ensure_ascii=False)
     print(f"{new} new videos, {changed} updated, {labelled} labels read. {acct['videos']} used.")
@@ -435,12 +464,13 @@ def cmd_sheet(a):
 
 
 def cmd_check(a):
-    rules = {n: r for n, r in load(a.dir)["rules"].items() if r["status"] in ("proven", "hint")}
+    s = load(a.dir)
+    rules = {n: r for n, r in s["rules"].items() if r["status"] in ("proven", "hint")}
     if not rules:
         print("No rules yet for this account, so nothing to check against.")
     known = [re.search(r'"(.+)"', n).group(1) for n in rules if n.startswith("has the word")]
     for d in read_csv(a.csv):
-        f = patterns(d, known, {d["type"]})
+        f = patterns(d, known, {d["type"]}, s.get("ideas"))
         good = [(n, r) for n, r in rules.items() if f.get(n) and r["direction"] == "more"]
         bad = [(n, r) for n, r in rules.items() if f.get(n) and r["direction"] == "less"]
         secs = len(d["hook"].split()) / 2.7            # normal talking speed, about 160 words a minute
@@ -462,6 +492,7 @@ def main(argv=None):
     l.add_argument("--hook-col"); l.add_argument("--views-col")
     l.add_argument("--min-age", type=int, default=4, help="days before a video counts (default 4)")
     l.add_argument("--as-of", help="the date the views were read, YYYY-MM-DD (default today)")
+    l.add_argument("--idea", action="append", default=[], metavar="NAME=word,word", help="also test hooks that contain any of these words; kept for later runs")
     h = sub.add_parser("sheet"); h.add_argument("--all", action="store_true", help="relabel everything")
     c = sub.add_parser("check"); c.add_argument("csv")
     a = ap.parse_args(argv)

@@ -44,6 +44,17 @@ types that the script prints. If you cannot, label anyway and tell the user the 
 weaker for it. Match labels to hooks by the hook text. The next `learn` prints every label back:
 read that list, because one shifted row spoils every rule without any error.
 
+**Your own ideas.** The script only tests what it knows how to look for. So read the hooks once more next
+to their views and ask what the best and worst lines are about: a subject, a promise, a kind of object. Test
+the one to three ideas that look strongest, and any the user has:
+
+```bash
+python3 <skill>/scripts/hooks.py learn --idea "money words=euro,price,cheap,cost"
+```
+
+An idea found by looking at the winners can never be better than a hint, and the script holds it to that.
+If it comes out as "no clear difference", say so: half the value is killing a story that sounded right.
+
 **New numbers later.** Run `learn` on the new file. It adds the new videos, updates old ones,
 recomputes every rule from everything, and prints what is new, reversed, weaker or deleted. Label
 the new hooks the same way. Then tell the user which rules changed, starting with any that you
@@ -67,23 +78,34 @@ caused the views: topic, picture and timing are not in the data. If the file say
 rules, say that plainly and do not go looking for a story in the raw numbers. If you notice something
 the script did not test, call it an observation and say how many videos it rests on.
 
+Two more things belong in the answer. **Over time**: if the monthly medians rise or fall, or the file
+stops weeks ago, say so near the top. **Newer half**: a rule that held overall but not in the newer
+videos is fading, and one that failed before and wins now is coming back. Say which it is.
+
 ## Write hooks
 
-Read `references/writing-hooks.md` for how to build one. Then:
+Read `references/writing-hooks.md` first. Rules decide what to put in and leave out. They do not write
+the line, and a batch of the same line six ways is the most common way this goes wrong.
 
 1. Get the topic and the one true thing the video shows. Infer the rest.
-2. Write six to eight hooks. Most should follow the proven rules. Make at least one a deliberate
-   test of something in "too few videos", and mark it as a test, because an account that only
-   repeats its winners stops learning.
-3. For each one give: the spoken line, what is on screen in the first second, and the on-screen text
-   (seven words or fewer).
-4. Every fact in a hook must come from the user or from a source you opened. Mark anything else
+2. Draft at least fifteen, from different starting points (the list is in the reference). Do not show these.
+3. Keep six to eight that are different **ideas**. If two would have the same first picture or make the
+   same point, drop one.
+4. Use a "do more" rule where it fits what is really in the video, in about half the batch. Do not push a
+   brand, a number or a question into a line that is better without it. A "do less" rule only asks you to avoid.
+5. Make at least one a deliberate test of something in "too few videos", and mark it, because an account
+   that only repeats its winners stops learning.
+6. For each give: the spoken line, what is on screen in the first second (something the user can film with
+   what they have), and the on-screen text (seven words or fewer, not a copy of the spoken line).
+7. Every fact in a hook must come from the user or from a source you opened. Mark anything else
    `[check]`. A surprising claim makes a strong hook, which makes it tempting to invent one.
-5. Save the drafts as a CSV (`hook,type,known_name`) and run
-   `python3 <skill>/scripts/hooks.py check drafts.csv`. It shows which rules each line follows or
-   breaks and how long it takes to say. Fix or drop the ones that break a proven rule.
-6. Pick one. Say why in one sentence, naming the rule and its numbers, or saying it is your judgement
-   when no rule applies.
+8. Save them as a CSV (`hook,type,known_name`) and run `python3 <skill>/scripts/hooks.py check drafts.csv`.
+   It shows which rules each line follows or breaks and how long it takes to say. Fix or drop the ones
+   that break a proven rule.
+9. Pick one. Say why in one sentence, naming the rule and its numbers, or saying it is your judgement
+   when no rule applies. Name the second one to test against it.
+
+Keep the answer short: what works, what does not, the hooks, the pick, what to check before filming.
 
 ## When a video flopped
 
