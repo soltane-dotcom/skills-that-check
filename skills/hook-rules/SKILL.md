@@ -80,7 +80,8 @@ the script did not test, call it an observation and say how many videos it rests
 
 Two more things belong in the answer. **Over time**: if the monthly medians rise or fall, or the file
 stops weeks ago, say so near the top. **Newer half**: a rule that held overall but not in the newer
-videos is fading, and one that failed before and wins now is coming back. Say which it is.
+videos is fading, and one that failed before and wins now is coming back. Say which it is. With fewer
+than five recent videos on one side, say the recent ones neither confirm nor break the rule.
 
 ## Write hooks
 
@@ -103,7 +104,8 @@ the line, and a batch of the same line six ways is the most common way this goes
    It shows which rules each line follows or breaks and how long it takes to say. Fix or drop the ones
    that break a proven rule.
 9. Pick one. Say why in one sentence, naming the rule and its numbers, or saying it is your judgement
-   when no rule applies. Name the second one to test against it.
+   when no rule applies. Name the second one to test against it. For the pick, plan the opening: what
+   moves on screen at 0, 1, 2 and 3 seconds, and when the first word is heard.
 
 Keep the answer short: what works, what does not, the hooks, the pick, what to check before filming.
 
