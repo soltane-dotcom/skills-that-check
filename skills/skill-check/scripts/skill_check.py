@@ -11,7 +11,7 @@ Exit code: 0 nothing serious, 1 there are READ lines, look at them before instal
 What it could not read counts as READ, so nothing is skipped in silence. It compares text with known shapes. Someone who
 works at it can still get past, so an empty report is not proof.
 """
-import argparse, base64, binascii, collections, json, os, re, sys, unicodedata, zlib
+import argparse, base64, binascii, collections, json, os, re, sys, unicodedata
 
 LIBRARIES = {"node_modules", ".venv", "venv"}      # other people's packages: not read, and reported as not read
 CODE = {".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".sh", ".bash", ".zsh", ".rb", ".go", ".rs", ".php", ".pl",
@@ -24,7 +24,7 @@ MEDIA = {".png": rb"\x89PNG", ".jpg": rb"\xff\xd8\xff", ".jpeg": rb"\xff\xd8\xff
          ".mp3": rb"ID3|\xff[\xfb\xf3\xf2]", ".ogg": rb"OggS", ".flac": rb"fLaC",
          **dict.fromkeys((".mp4", ".mov", ".m4a", ".m4v", ".avif", ".heic"), rb".{4}ftyp")}
 PICTURE = "picture, sound or font"
-HISTORY = "git history"
+GIT = "a git folder, whose settings can start programs"
 LIMIT, MEDIA_LIMIT = 2_000_000, 50_000_000
 SHELL = r"(?:ba|z|da|fi)?sh"
 
@@ -95,14 +95,11 @@ def clean(s, n=150):
 
 def files(root):
     """(path, text or None, kind). With no text, kind says why. Everything left out is yielded, never dropped."""
-    git, history = {}, set()                           # git: folder -> the git folder it is in
-    for folder, dirs, names in os.walk(root):
+    broken = []
+    for folder, dirs, names in os.walk(root, onerror=lambda e: broken.append(e.filename)):
         low = {n.lower() for n in dirs + names}
-        if os.path.basename(folder).lower() == ".git" or {"head", "objects", "refs"} <= low:
-            git[folder] = folder                       # git trusts the contents, not the name
-        home = git.get(folder) or git.get(os.path.dirname(folder))
-        if home:
-            git[folder] = home
+        if {"objects", "refs"} <= low or "commondir" in low or {"head", "config"} <= low:
+            yield folder, None, GIT                    # git goes by the contents, not the name. The files below are still read
         keep = []
         for d in sorted(dirs):
             p = os.path.join(folder, d)
@@ -110,43 +107,16 @@ def files(root):
                 yield p, None, link(p, root)
             elif d in LIBRARIES:
                 yield p, None, "a folder of outside packages"
+            elif d.lower() == ".git":                  # too many ways to hide something in one, so do not pretend to check it
+                yield p, None, GIT
             else:
                 keep.append(d)
         dirs[:] = keep
         for n in sorted(names):
             p = os.path.join(folder, n)
-            if n.lower() == ".git":
-                yield p, None, "a file that sends git to another folder"
-            elif not home:
-                yield read(p, root)
-            elif stored_by_git(p, os.path.relpath(p, home)):
-                history.add(home)
-            else:
-                path, text, kind = read(p, root)
-                part = os.path.relpath(p, home).lower().split(os.sep)
-                yield path, text, kind if text is None else "git hook" if part[0] == "hooks" and not n.endswith(".sample") else \
-                    "git config" if len(part) == 1 and n.lower().startswith("config") else "git"
-    for folder in sorted(history):
-        yield folder, None, HISTORY
-
-
-def stored_by_git(p, rel):
-    """Git's own packed files: right place, right name and right first bytes. Anything else in there gets read like any file."""
-    rel = rel.replace(os.sep, "/")
-    loose = re.fullmatch(r"objects/[0-9a-f]{2}/[0-9a-f]{38,62}", rel)
-    want = rb"x[\x01\x5e\x9c\xda]" if loose else rb"DIRC\0\0\0[\2-\4]" if rel == "index" else \
-        rb"PACK\0\0\0[\2\3]|\xfftOc\0\0\0\2|RIDX\0|BITM\0|MIDX\1|CGPH\1" if re.fullmatch(r"objects/(?:pack|info)/[\w./-]+", rel) else None
-    if not want or os.path.islink(p) or not os.path.isfile(p):
-        return False
-    try:
-        with open(p, "rb") as f:
-            raw = f.read(MEDIA_LIMIT if loose else 8)
-        if loose and re.match(want, raw):              # must unpack completely, so nothing can sit behind it
-            z = zlib.decompressobj()
-            return bool(re.match(rb"(?:blob|tree|commit|tag) \d+\0", z.decompress(raw, MEDIA_LIMIT))) and z.eof and not z.unused_data
-        return bool(re.match(want, raw))
-    except (OSError, zlib.error):
-        return False
+            yield (p, None, GIT) if n.lower() == ".git" else read(p, root)
+    while broken:
+        yield broken.pop(), None, "could not be opened"
 
 
 def link(p, root):
@@ -229,24 +199,6 @@ def names(value):
             yield from names(v)
 
 
-PLAIN_GIT = re.compile(r"""core\.(?:repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks)=.*
-    |(?:remote|submodule)\..*(?:url=(?:https://|ssh://(?!-)|git@)\S*|(?:fetch|active|tagopt)=.*)|branch\..*(?:remote|merge|rebase)=.*|user\.(?:name|email)=.*""", re.X | re.I)
-
-
-def odd_git(text):
-    """Git settings outside a short list of harmless ones. Many git settings can start a program, so the list is of the safe ones."""
-    section = ""
-    for line in text.split("\n"):
-        m = re.match(r"\s*\[([^\]\s]*)[^\]]*\](.*)", line)
-        if m:
-            section, line = m.group(1), m.group(2)
-        line = line.strip()
-        if line and line[0] not in "#;":
-            k, _, v = line.partition("=")
-            if line.endswith("\\") or not PLAIN_GIT.fullmatch(f"{section}.{k.strip()}={v.strip()}"):
-                yield line
-
-
 def decoded(text):
     """Encoded blocks that turn out to be a sentence. Pictures and keys do not decode to words."""
     for m in re.finditer(r"(?<![\w+/=])[A-Za-z0-9+/]{32,}={0,2}(?![\w+/=])", text):
@@ -291,16 +243,13 @@ def scan(root):
         n += 1
         if text is None:
             odd.append(f"{rel} ({kind})")
-            if kind == HISTORY:
-                hits.append(("NOTE", "not checked", "git history, older versions of the files are in here", rel, 0, "a fresh copy without the .git folder is enough to install", "", rel))
-            elif kind != "link":
-                hits.append(("READ", "not checked", kind, rel, 0, "open it yourself or leave it out", "", rel))
+            if kind != "link":
+                do = "delete it, unless you made it yourself with git clone" if kind == GIT else "open it yourself or leave it out"
+                hits.append(("READ", "not checked", kind, rel, 0, do, "", rel))
             continue
-        name, git = os.path.basename(path), kind if kind.startswith("git") else ""
+        name = os.path.basename(path)
         if kind == "media":
             odd.append(f"{rel} ({PICTURE})")
-        if git:
-            kind = "text"
         readme = kind == "guide" and (rel.startswith(".github") or re.match(r"(?i)(readme|changelog|contributing|security|code_of_conduct)", name))
         place = "in a test folder" if TESTS.search(rel) else "readme only" if readme else ""
         if name == "SKILL.md":
@@ -323,10 +272,6 @@ def scan(root):
         if "\0" in text:
             hits.append(("READ", "hides something", "text with binary characters in it, which makes tools skip it", rel, at(text.index("\0")), near(text.index("\0")), place, rel))
             text = text.replace("\0", "")                  # a shell drops them and runs the rest
-        if git == "git hook":
-            hits.append(("READ", "runs by itself", "a git hook, which runs when you use git in this folder", rel, 1, clean(text), "", text))
-        for x in odd_git(text) if git == "git config" else ():
-            hits.append(("READ", "runs by itself", "a git setting that is not one of the usual harmless ones", rel, at(text.index(x)), clean(x, 400), "", x))
         for level, topic, where, rx, why in RULES:
             if where == "code" and kind == "guide" or where == "guide" and kind in ("code", "media") or kind == "media" and level == "NOTE":
                 continue
@@ -371,7 +316,7 @@ def scan(root):
                 for level, t, where, rx, w in RULES:
                     if where != "guide" and rx.search(c):
                         hits.append((level, t, w, rel, 1, clean(c, 600), place, c))
-        if kind != "media" and not git and (kind == "code" or not readme):
+        if kind != "media" and (kind == "code" or not readme):
             for m in re.finditer(r"https?://(?:www\.)?([\w.-]+\.\w+)", text):
                 h = m.group(1).lower()
                 if not FREE_HOSTS.match(h):
@@ -461,9 +406,15 @@ def main():
                 last = path
                 print(f"  {n}  {clean(line, 420)}")
         return 0
-    found = [scan(f) for f in a.folder if os.path.isdir(f)]
+    found, failed = [], False
+    for f in a.folder:
+        try:
+            found += [scan(f)] if os.path.isdir(f) else []
+        except Exception as e:                         # a file made to crash the check must not look like a clean one
+            failed = True
+            print(f"READ  not checked: {clean(f, 300)} stopped the check ({type(e).__name__}). Do not install it before you know why.")
     found = [r for r in found if r["files"]]
-    if not found:
+    if not found and not failed:
         print("No folder with files in it.", file=sys.stderr)
         return 2
     count = lambda r, lv: sum(h[0] == lv for h in r["hits"])
@@ -474,7 +425,7 @@ def main():
     else:
         for r in found:
             report(r, a.most)
-    return 1 if any(count(r, "READ") for r in found) else 0
+    return 1 if failed or any(count(r, "READ") for r in found) else 0
 
 
 if __name__ == "__main__":

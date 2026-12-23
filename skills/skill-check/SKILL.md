@@ -34,7 +34,7 @@ The script only reads. **READ** means open that line before anyone installs this
 are places to look, not verdicts: a security guide that quotes a bad command gets flagged too.
 A note in brackets, such as "in a test folder" or "may be printed or a comment", is only a hint about the place, and a file can lie about
 that. **Not checked** means that the script could not read it (compiled files, outside packages, links that lead out of the
-folder): tell the user, and do not call the skill fine while one of those is needed to run it.
+folder, git folders): tell the user, and do not call the skill fine while one of those is needed to run it.
 
 ## 3. Read
 
