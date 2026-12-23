@@ -45,6 +45,27 @@ first two pointless" makes them wait. Leave one thing open, and make sure the vi
 
 Read it aloud. If you would not say it to someone across a table, rewrite it.
 
+## Sharpening
+
+A line that names the subject is a title. A hook has something at stake inside it. Try these on each draft
+and keep the version that is still true:
+
+- **Cut it to one breath, or two short beats.** Most good ones are three to nine words. "Same dough, same
+  oven. Only the water changed and the crust is better" becomes "Same dough. Different water." The rest is
+  the second sentence of the video.
+- **Say it to one person, about the thing in front of them.** An order, a dare or a flat contradiction beats
+  a description: "Don't throw that away." "Smell this first." "It looks done. It isn't."
+- **Do not let two lines in the batch have the same shape.**
+- **Put the cost and the reason in one line.** "We test the dough first" becomes "We ruin one pizza every
+  night to save the other ninety."
+- **Swap the general word for the thing in the picture.** Not "a common mistake" but "this screw".
+- **Use a verb you can film.** Drop, tear, lock, spill, flip. Not improve, optimise, discover.
+- **Let the odd part lead.** If one detail made you look twice, it goes first.
+- **End on the word that carries the surprise.** "Ninety pizzas wait for this one" beats "This one is what
+  ninety pizzas wait for".
+
+Match the picture to it: one object, large in the frame, already moving at 0 s, and visibly different by 3 s.
+
 ## Opening types
 
 Use at least three different ones in a batch, so the choice is between ideas and not between

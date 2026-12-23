@@ -96,14 +96,17 @@ the line, and a batch of the same line six ways is the most common way this goes
    brand, a number or a question into a line that is better without it. A "do less" rule only asks you to avoid.
 5. Make at least one a deliberate test of something in "too few videos", and mark it, because an account
    that only repeats its winners stops learning.
-6. For each give: the spoken line, what is on screen in the first second (something the user can film with
-   what they have), and the on-screen text (seven words or fewer, not a copy of the spoken line).
-7. Every fact in a hook must come from the user or from a source you opened. Mark anything else
-   `[check]`. A surprising claim makes a strong hook, which makes it tempting to invent one.
-8. Save them as a CSV (`hook,type,known_name`) and run `python3 <skill>/scripts/hooks.py check drafts.csv`.
+6. Sharpen each one that is left (see "Sharpening" in the reference). Most first drafts only name the subject.
+7. For each give: the spoken line, the picture as an action from 0 to 3 seconds (it starts mid-movement, and
+   something changes before 3 s, filmed with what the user has), and the on-screen text (five words or
+   fewer, makes sense to someone who hears nothing, not a copy of the spoken line).
+8. Every fact in a hook must come from the user or from a source you opened. If a line needs something
+   you do not know, write next to it what must be true, in plain words, or drop the line. A surprising
+   claim makes a strong hook, which makes it tempting to invent one.
+9. Save them as a CSV (`hook,type,known_name`) and run `python3 <skill>/scripts/hooks.py check drafts.csv`.
    It shows which rules each line follows or breaks and how long it takes to say. Fix or drop the ones
    that break a proven rule.
-9. Pick one. Say why in one sentence, naming the rule and its numbers, or saying it is your judgement
+10. Pick one. Say why in one sentence, naming the rule and its numbers, or saying it is your judgement
    when no rule applies. Name the second one to test against it. For the pick, plan the opening: what
    moves on screen at 0, 1, 2 and 3 seconds, and when the first word is heard.
 

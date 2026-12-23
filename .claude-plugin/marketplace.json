@@ -1,0 +1,14 @@
+{
+  "name": "skills-that-check",
+  "owner": { "name": "Soltane" },
+  "metadata": { "description": "Claude skills that measure your work instead of giving you more advice.", "version": "0.1.0" },
+  "plugins": [
+    {
+      "name": "skills-that-check",
+      "description": "hook-rules, video-check and skill-check: three skills that each ship a small script and tell you what it found.",
+      "source": "./",
+      "strict": false,
+      "skills": ["./skills/hook-rules", "./skills/video-check", "./skills/skill-check"]
+    }
+  ]
+}
